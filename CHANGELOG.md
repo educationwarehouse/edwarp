@@ -2,6 +2,14 @@
 
 <!--next-version-placeholder-->
 
+## v0.2.1 (2026-12-18)
+
+### Fix
+* **bundling:** improve output handling and type safety
+
+### Build
+* **python:** support Python 3.15
+
 ## v0.2.0 (2026-08-11)
 
 ### Fix

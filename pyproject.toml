@@ -36,7 +36,7 @@ dependencies = [
   "expandvars<2",
   "termcolor"
 ]
-version = "0.2.0"
+version = "0.2.1"
 
 [project.optional-dependencies]
 dev = [
