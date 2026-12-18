@@ -1,6 +1,6 @@
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["uv_build>=0.12.4,<0.13"]
+build-backend = "uv_build"
 
 [project]
 name = "edwarp"
@@ -40,9 +40,10 @@ version = "0.2.0"
 
 [project.optional-dependencies]
 dev = [
-    "hatch",
-    # "black",
+    "edwh>=1.18",
     "pytest",
+    "ruff",
+    "ty",
 ]
 
 [project.urls]
@@ -52,9 +53,6 @@ Source = "https://github.com/educationwarehouse/edwarp"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/edwarp"]
 
 [tool.vommit]
 allow_breaking_bang = true
@@ -91,7 +89,7 @@ use_keyring = true
 
 [tool.vommit.commands]
 clean = "rm -rf ./dist"
-build = "hatch build"
+build = "uv build"
 publish = "uv publish"
 post_publish = ""
 
@@ -104,14 +102,10 @@ fix = "patch"
 perf = "patch"
 refactor = "patch"
 
-[tool.black]
-target-version = ["py312"]
-line-length = 120
-skip-string-normalization = false
-
 [tool.ruff]
 target-version = "py312"
 line-length = 120
+extend-exclude = ["*.bak/", "venv*/"]
 
 [tool.ruff.lint]
 select = [
@@ -127,6 +121,7 @@ select = [
     # "COM", # comma's - NO: annoying
     # "PTH", # use pathlib - NO: annoying
     "RUF", # ruff rules
+    "I", # import sorting
 ]
 unfixable = [
     # Don't touch unused imports
@@ -137,6 +132,11 @@ ignore = [
     "RUF013" # implicit Optional
 ]
 
-[tool.isort]
-profile = "black"
-extend_skip_glob = ["*.bak/*"]
+[tool.ruff.lint.per-file-ignores]
+"src/edwarp/__init__.py" = ["F401"] # public re-exports
+
+[tool.ty.src]
+include = ["src"]
+
+[tool.ty.environment]
+python-version = "3.12"

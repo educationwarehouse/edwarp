@@ -6,3 +6,4 @@ dist/
 static/
 .env
 *.bak
+uv.lock
