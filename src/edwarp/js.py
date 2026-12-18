@@ -46,7 +46,8 @@ def _build_typescript_context() -> quickjs.Context:
     ctx.eval("var globalThis = globalThis || this; var exports = {}; var module = { exports: exports };")
     ctx.eval(_load_typescript_js())
     ctx.eval(
-        "var ts = (module && module.exports) ? module.exports : (exports && Object.keys(exports).length ? exports : ts);"
+        "var ts = (module && module.exports) ? module.exports "
+        ": (exports && Object.keys(exports).length ? exports : ts);"
     )
     ctx.eval(
         """
@@ -152,7 +153,13 @@ def include_typescript_system_loader(settings: dict):
     return loader_code
 
 
-def extract_contents_for_js(file: str, settings: dict, cache=True, minify=True, verbose=False) -> str:
+def extract_contents_for_js(
+    file: str,
+    settings: dict,
+    cache=True,
+    minify=True,
+    verbose=False,  # noqa: ARG001 - part of the FileHandler protocol
+) -> str:
     """
     Download file from remote if a url is supplied, load from local otherwise.
     If unsupported extension is used, an error will be thrown

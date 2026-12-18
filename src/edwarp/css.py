@@ -22,13 +22,14 @@ def as_warning(exception_type: typing.Type[Exception]):
     try:
         yield
     except exception_type as e:
-        filename = e.__traceback__.tb_frame.f_code.co_filename
-        line_number = e.__traceback__.tb_lineno
+        tb = e.__traceback__
+        filename = tb.tb_frame.f_code.co_filename if tb else "<unknown>"
+        line_number = tb.tb_lineno if tb else 0
         warnings.warn_explicit(str(e), source=e, lineno=line_number, filename=filename, category=UserWarning)
 
 
 def try_sass_compile(
-    code: str, verbose: bool, **kwargs: typing.Unpack[sassquatch.SassSettings]
+    code: str, verbose: bool, /, **kwargs: typing.Unpack[sassquatch.SassSettings]
 ) -> typing.Optional[str]:
     kwargs.setdefault("verbose", verbose)
     kwargs.setdefault("quiet", not verbose)
@@ -43,8 +44,8 @@ def try_sass_compile(
 def convert_scss(
     contents: str,
     minify: bool = True,
-    path: list[str] = None,
-    insert_variables: dict[str, SCSS_TYPES] = None,
+    path: list[str] | None = None,
+    insert_variables: dict[str, SCSS_TYPES] | None = None,
     verbose: bool = False,
 ) -> str:
     """
@@ -93,7 +94,8 @@ def convert_scss(
         print(f"{variables=}", file=sys.stderr)
         print(f"{contents=}", file=sys.stderr)
     raise sassquatch.CompileError(
-        stderr="Something went wrong with your styles. Are you sure they have valid scss/sass syntax? Tip: run with --verbose to see sassquatch output and variables."
+        stderr="Something went wrong with your styles. Are you sure they have valid scss/sass syntax? "
+        "Tip: run with --verbose to see sassquatch output and variables."
     )
 
 

@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import io
 import os
@@ -96,8 +97,8 @@ def load_config(fname: str = DEFAULT_INPUT, strict=True, verbose=False) -> dict[
 
 
 @contextmanager
-def start_buffer(temp: str | typing.IO = TEMP_OUTPUT) -> typing.IO:
-    if isinstance(temp, io.IOBase):
+def start_buffer(temp: str | typing.IO = TEMP_OUTPUT) -> typing.Generator[typing.IO]:
+    if not isinstance(temp, str):
         yield temp
         return
 
@@ -120,7 +121,7 @@ def cli_or_config(
     key: typing.Hashable,
     is_bool: bool = True,
     default: typing.Any = None,
-) -> bool | typing.Any:
+) -> typing.Any:
     return (truthy(value) if is_bool else value) if value is not None else config.get(key, default)
 
 
@@ -135,7 +136,9 @@ def replace_placeholders(raw_string: str) -> str:
     return ENV_VAR_RE.sub(replacer, raw_string)
 
 
-def _fill_variables_from_dotenv(source: str | list[str] | dict[str, typing.Any] | None) -> dict[str, typing.Any]:
+def _fill_variables_from_dotenv(
+    source: str | list[str] | dict[str, typing.Any] | None,
+) -> str | list[str] | dict[str, typing.Any]:
     load_dotenv_once()
 
     if isinstance(source, str):
@@ -150,7 +153,7 @@ def _fill_variables_from_dotenv(source: str | list[str] | dict[str, typing.Any] 
     return source
 
 
-def _fill_variables(setting: str | dict, variables: dict[re.Pattern, str]) -> str | dict[str, str] | list[str]:
+def _fill_variables(setting: typing.Any, variables: dict[re.Pattern, str]) -> typing.Any:
     if isinstance(setting, dict):
         return {k: _fill_variables(v, variables) for k, v in setting.items()}
     if isinstance(setting, list):
@@ -173,7 +176,11 @@ def fill_variables(setting: str, variables: dict[re.Pattern, str]) -> str: ...
 def fill_variables(setting: dict, variables: dict[re.Pattern, str]) -> dict[str, str]: ...
 
 
-def fill_variables(setting: str | dict, variables: dict[re.Pattern, str]) -> str | dict[str, str] | list[str]:
+@typing.overload
+def fill_variables(setting: list, variables: dict[re.Pattern, str]) -> list[str]: ...
+
+
+def fill_variables(setting: str | dict | list, variables: dict[re.Pattern, str]) -> str | dict[str, str] | list[str]:
     data = _fill_variables(setting, variables)
     return _fill_variables_from_dotenv(data)
 
@@ -190,7 +197,7 @@ def calculate_file_hash(filename: str | Path):
     return h.hexdigest()
 
 
-def store_file_hash(input_filename: str, output_filename: str = None):
+def store_file_hash(input_filename: str, output_filename: str | None = None):
     if output_filename is None:
         output_filename = f"{input_filename}.hash"
     file_hash = calculate_file_hash(input_filename)
@@ -200,8 +207,10 @@ def store_file_hash(input_filename: str, output_filename: str = None):
 
 
 class FileHandler(typing.Protocol):
+    __name__: str
+
     def __call__(
-        self, file: dict | str, settings: dict, cache: bool = True, minify: bool = True, verbose: bool = False
+        self, file: str, settings: dict, cache: bool = True, minify: bool = True, verbose: bool = False
     ) -> str: ...
 
 
@@ -214,11 +223,12 @@ def _handle_files(
     minify: bool,
     store_hash: bool,
     settings: dict,
-    postprocess: typing.Callable[[str, dict], str] = None,
+    postprocess: typing.Callable[[str, dict], str] | None = None,
 ):
     re_settings = _regexify_settings(settings)
 
-    output = fill_variables(output, re_settings)
+    if isinstance(output, str):
+        output = fill_variables(output, re_settings)
     files = [fill_variables(f, re_settings) for f in files]
     settings = fill_variables(settings, re_settings)
 
@@ -263,6 +273,8 @@ def _handle_files(
         print(f"Written final bundle to {output}", file=sys.stderr)
 
     if store_hash:
+        if not isinstance(output, str):
+            raise TypeError("Storing a hash requires `output` to be a file path.")
         hash_file = store_file_hash(output)
         return output, hash_file
 
@@ -270,19 +282,19 @@ def _handle_files(
 
 
 def bundle_js(
-    files: list[str] = None,
+    files: list[str] | None = None,
     verbose: bool = False,
-    output: str | typing.IO = None,
+    output: str | typing.IO | None = None,
     minify: bool = True,
     use_cache: bool = True,
     save_hash: bool = False,
     **settings,
-) -> typing.Optional[str]:
+) -> str | typing.IO:
     if output is None:
         output = io.StringIO()
 
     _handle_files(
-        files,
+        files or [],
         extract_contents_for_js,
         output,
         verbose=verbose,
@@ -308,19 +320,19 @@ class NotFound(Exception):
 
 
 def bundle_css(
-    files: list[str] = None,
+    files: list[str] | None = None,
     verbose: bool = False,
-    output: str | typing.IO = None,
+    output: str | typing.IO | None = None,
     minify: bool = True,
     use_cache: bool = True,
     save_hash: bool = False,
     **settings,
-) -> typing.Optional[str]:
+) -> str | typing.IO:
     if output is None:
         output = io.StringIO()
 
     _handle_files(
-        files,
+        files or [],
         extract_contents_for_css,
         output,
         verbose=verbose,
@@ -339,14 +351,14 @@ def bundle_css(
 
 
 def build_js(
-    files: list[str] = None,
+    files: list[str] | None = None,
     config: str = DEFAULT_INPUT,
     verbose: bool = False,
-    output: str | typing.IO = None,
-    minify: bool = None,
-    use_cache: bool = None,
-    save_hash: bool = None,
-    version: str = None,
+    output: str | typing.IO | None = None,
+    minify: bool | None = None,
+    use_cache: bool | None = None,
+    save_hash: bool | None = None,
+    version: str | None = None,
     name: str | None = None,
 ):
     configs = load_config(config)
@@ -378,14 +390,14 @@ def build_js(
 
 
 def build_css(
-    files: list[str] = None,
+    files: list[str] | None = None,
     config: str = DEFAULT_INPUT,
     verbose: bool = False,
-    output: str | typing.IO = None,
-    minify: bool = None,
-    use_cache: bool = None,
-    save_hash: bool = None,
-    version: str = None,
+    output: str | typing.IO | None = None,
+    minify: bool | None = None,
+    use_cache: bool | None = None,
+    save_hash: bool | None = None,
+    version: str | None = None,
     name: str | None = None,
 ):
     configs = load_config(config)
@@ -420,12 +432,12 @@ def build_css(
 def build(
     config: str = DEFAULT_INPUT,
     verbose: bool = False,
-    output_js: str = None,
-    output_css: str = None,
-    minify: bool = None,
-    use_cache: bool = None,
-    save_hash: bool = None,
-    version: str = None,
+    output_js: str | None = None,
+    output_css: str | None = None,
+    minify: bool | None = None,
+    use_cache: bool | None = None,
+    save_hash: bool | None = None,
+    version: str | None = None,
     name: str | None = None,
 ):
     configs = load_config(config, verbose=True)
@@ -441,7 +453,7 @@ def build(
         do_use_cache = cli_or_config(use_cache, settings, "cache", default=True)
         do_save_hash = cli_or_config(save_hash, settings, "hash")
 
-        try:
+        with contextlib.suppress(NotFound):
             result.append(
                 build_js(
                     None,
@@ -455,10 +467,8 @@ def build(
                     name=config_name,
                 )
             )
-        except NotFound:
-            pass
 
-        try:
+        with contextlib.suppress(NotFound):
             result.append(
                 build_css(
                     None,
@@ -472,7 +482,5 @@ def build(
                     name=config_name,
                 )
             )
-        except NotFound:
-            pass
 
     return result

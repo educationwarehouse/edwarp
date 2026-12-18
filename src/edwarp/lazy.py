@@ -1,4 +1,5 @@
 import importlib
+import typing
 
 
 class JIT:
@@ -21,19 +22,17 @@ class JIT:
         )
     """
 
-    def __init__(self, package_name, method_name=None):
+    def __init__(self, package_name: str, method_name: str | None = None):
         self.package_name = package_name
         self.method_name = method_name
-        self.package = None
-        self.method = None
+        self.package: typing.Any = None
+        self.method: typing.Callable[..., typing.Any] | None = None
 
     def __call__(self, *args, **kwargs):
         if self.method_name:
             # JIT method (with method_name)
-            if not self.method:
-                self.__load_method()
-
-            return self.method(*args, **kwargs)
+            method = self.method or self.__load_method(self.method_name)
+            return method(*args, **kwargs)
         else:
             if not self.package:
                 self.__load_package()
@@ -50,10 +49,11 @@ class JIT:
 
         return getattr(self.package, item)
 
-    def __load_method(self):
+    def __load_method(self, method_name: str) -> typing.Callable[..., typing.Any]:
         if not self.package:
             self.__load_package()
-        self.method = getattr(self.package, self.method_name)
+        self.method = method = getattr(self.package, method_name)
+        return method
 
     def __load_package(self):
         self.package = importlib.import_module(self.package_name)
